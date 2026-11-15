@@ -1,0 +1,40 @@
+name: site check
+# Every 5 minutes, checks the two Purpose sites UptimeRobot does not watch.
+# A failed run makes GitHub email the account owner. Added 2026-11-15 (Craig: "d handle!!").
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: join.purposemapping.com answers 200
+        run: |
+          for i in 1 2 3; do
+            c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 https://join.purposemapping.com/ || true)
+            [ "$c" = 200 ] && exit 0; sleep 20
+          done
+          echo "join.purposemapping.com answered $c, three times"; exit 1
+      - name: www.purpose.ai sends visitors to purpose.ai
+        run: |
+          for i in 1 2 3; do
+            r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 20 https://www.purpose.ai/ || true)
+            [ "$r" = "301 https://purpose.ai/" ] && exit 0; sleep 20
+          done
+          echo "www.purpose.ai answered '$r', three times"; exit 1
+  keep-awake:
+    # GitHub stops timed jobs in a repo with no change for 60 days; one small change a month keeps this one running.
+    if: github.event.schedule == '*/5 * * * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          m=$(date -u +%Y-%m)
+          [ "$(cat last-month.txt 2>/dev/null)" = "$m" ] && exit 0
+          echo "$m" > last-month.txt
+          git config user.name "site check"; git config user.email "actions@users.noreply.github.com"
+          git add last-month.txt && git commit -m "monthly keep-awake $m" && git push
